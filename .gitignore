@@ -1,0 +1,8 @@
+build/
+*.ipa
+*.dylib
+*.o
+extracted*.json
+.env
+__pycache__/
+.DS_Store

@@ -1,0 +1,218 @@
+name: Sync Upstream & Build English IPA
+
+on:
+  schedule:
+    # Check upstream ifeelok/zve10-studio-releases every 6 hours
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: 'Rebuild even if this upstream release tag already exists'
+        type: boolean
+        default: false
+      upstream_tag:
+        description: 'Optional specific upstream tag (leave blank for latest)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-and-build
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: ifeelok/zve10-studio-releases
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+      ipa_url: ${{ steps.check.outputs.ipa_url }}
+      published_date: ${{ steps.check.outputs.published_date }}
+    steps:
+      - name: Check latest upstream release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE_REBUILD: ${{ github.event.inputs.force_rebuild == 'true' }}
+          INPUT_TAG: ${{ github.event.inputs.upstream_tag }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+
+          upstream = os.environ["UPSTREAM_REPO"]
+          own_repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          force = os.environ.get("FORCE_REBUILD", "").lower() == "true"
+          req_tag = os.environ.get("INPUT_TAG", "").strip()
+
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "Authorization": f"Bearer {token}",
+              "User-Agent": "zve10-studio-en-bot",
+          }
+
+          def gh_get(url):
+              req = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.loads(r.read().decode("utf-8"))
+
+          if req_tag:
+              rel = gh_get(f"https://api.github.com/repos/{upstream}/releases/tags/{req_tag}")
+          else:
+              rel = gh_get(f"https://api.github.com/repos/{upstream}/releases/latest")
+
+          tag = rel["tag_name"]
+          version = tag.lstrip("v")
+          published = (rel.get("published_at") or "")[:10]
+
+          ipa_url = ""
+          for asset in rel.get("assets", []):
+              if asset["name"].endswith(".ipa"):
+                  ipa_url = asset["browser_download_url"]
+                  break
+          if not ipa_url:
+              raise RuntimeError(f"No .ipa asset found in {upstream} release {tag}")
+
+          already_built = False
+          try:
+              gh_get(f"https://api.github.com/repos/{own_repo}/releases/tags/{tag}")
+              already_built = True
+          except urllib.error.HTTPError as e:
+              if e.code != 404:
+                  raise
+
+          should_build = force or (not already_built)
+          print(f"Upstream tag={tag}, already_built={already_built}, force={force} -> should_build={should_build}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"should_build={'true' if should_build else 'false'}\n")
+              f.write(f"tag={tag}\n")
+              f.write(f"version={version}\n")
+              f.write(f"ipa_url={ipa_url}\n")
+              f.write(f"published_date={published}\n")
+          PY
+
+  build:
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download upstream IPA and icon
+        run: |
+          mkdir -p build
+          curl -fSL "${{ needs.check.outputs.ipa_url }}" -o build/upstream.ipa
+          if [ ! -f icon.png ]; then
+            curl -fSL "https://raw.githubusercontent.com/${UPSTREAM_REPO}/refs/heads/main/icon.png" -o icon.png || true
+          fi
+          ls -lh build/upstream.ipa
+
+      - name: Extract Chinese strings from IPA
+        run: |
+          python3 scripts/extract_strings.py build/upstream.ipa -o build/extracted.json
+
+      - name: Incrementally translate new strings with Gemini API
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+        run: |
+          python3 scripts/translate_gemini.py \
+            --extracted build/extracted.json \
+            --dict translations/en.json \
+            --model "$GEMINI_MODEL"
+
+      - name: Compile arm64 iOS runtime translation dylib
+        run: |
+          chmod +x tweak/build_dylib.sh
+          ./tweak/build_dylib.sh build/ZVStudioEN.dylib
+
+      - name: Patch full English IPA (Localizable.strings + runtime dylib)
+        run: |
+          python3 scripts/patch_ipa.py \
+            --input build/upstream.ipa \
+            --output build/ZVStudio-EN-unsigned.ipa \
+            --dict translations/en.json \
+            --overrides translations/overrides.json \
+            --dylib build/ZVStudioEN.dylib
+
+      - name: Patch fallback English IPA (Localizable.strings only)
+        run: |
+          python3 scripts/patch_ipa.py \
+            --input build/upstream.ipa \
+            --output build/ZVStudio-EN-strings-only-unsigned.ipa \
+            --dict translations/en.json \
+            --overrides translations/overrides.json
+
+      - name: Update apps.json for LiveContainer / SideStore
+        run: |
+          IPA_SIZE=$(stat -f%z build/ZVStudio-EN-unsigned.ipa)
+          python3 scripts/update_apps_json.py \
+            --apps-json apps.json \
+            --repo "${{ github.repository }}" \
+            --version "${{ needs.check.outputs.version }}" \
+            --tag "${{ needs.check.outputs.tag }}" \
+            --ipa-name ZVStudio-EN-unsigned.ipa \
+            --size "$IPA_SIZE" \
+            --date "${{ needs.check.outputs.published_date }}"
+
+      - name: Commit updated dictionary and apps.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add translations/en.json apps.json
+          if [ -f icon.png ]; then git add icon.png; fi
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: sync ${{ needs.check.outputs.tag }} EN translations & apps.json [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "No dictionary or apps.json changes to commit."
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check.outputs.tag }}
+          VER: ${{ needs.check.outputs.version }}
+        run: |
+          cat > build/release_notes.md <<EOF
+          Automated English build of ZV Studio **${VER}** synced from \`${UPSTREAM_REPO}@${TAG}\`.
+
+          ### Assets
+          - **\`ZVStudio-EN-unsigned.ipa\`** (Recommended): Full 2-tier English build (\`Localizable.strings\` + \`Info.plist\` + \`ZVStudioEN.dylib\` runtime translator for dynamic SwiftUI strings).
+          - **\`ZVStudio-EN-strings-only-unsigned.ipa\`**: Fallback build using \`Localizable.strings\` + \`Info.plist\` only (zero binary modification).
+          - **\`ZVStudioEN.dylib\`**: Standalone arm64 runtime translation dylib.
+
+          > Unsigned IPA — install or update via **LiveContainer** / **SideStore** using this repo's \`apps.json\` source.
+          EOF
+          python3 -c '
+          from pathlib import Path
+          p = Path("build/release_notes.md")
+          lines = [line[10:] if line.startswith("          ") else line for line in p.read_text().splitlines()]
+          p.write_text("\n".join(lines) + "\n")
+          '
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              build/ZVStudio-EN-unsigned.ipa \
+              build/ZVStudio-EN-strings-only-unsigned.ipa \
+              build/ZVStudioEN.dylib \
+              --clobber
+            gh release edit "$TAG" --title "ZV Studio ${VER} (EN)" --notes-file build/release_notes.md
+          else
+            gh release create "$TAG" \
+              build/ZVStudio-EN-unsigned.ipa \
+              build/ZVStudio-EN-strings-only-unsigned.ipa \
+              build/ZVStudioEN.dylib \
+              --title "ZV Studio ${VER} (EN)" \
+              --notes-file build/release_notes.md
+          fi
