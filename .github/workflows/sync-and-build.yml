@@ -117,6 +117,11 @@ jobs:
           fi
           ls -lh build/upstream.ipa
 
+      - name: Compile arm64 iOS runtime translation dylib
+        run: |
+          chmod +x tweak/build_dylib.sh
+          ./tweak/build_dylib.sh build/ZVStudioEN.dylib
+
       - name: Extract Chinese strings from IPA
         run: |
           python3 scripts/extract_strings.py build/upstream.ipa -o build/extracted.json
@@ -130,11 +135,6 @@ jobs:
             --extracted build/extracted.json \
             --dict translations/en.json \
             --model "$GEMINI_MODEL"
-
-      - name: Compile arm64 iOS runtime translation dylib
-        run: |
-          chmod +x tweak/build_dylib.sh
-          ./tweak/build_dylib.sh build/ZVStudioEN.dylib
 
       - name: Patch full English IPA (Localizable.strings + runtime dylib)
         run: |

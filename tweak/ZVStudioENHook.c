@@ -23,12 +23,12 @@
 
 extern void zv_install_objc_hooks(void);
 
-extern void zv_hook_Text_StringProtocol(void)              __asm__("zv_hook_Text_StringProtocol");
-extern void zv_hook_LSK_appendInterpolation_String(void)   __asm__("zv_hook_LSK_appendInterpolation_String");
-extern void zv_hook_Label_StringProtocol(void)             __asm__("zv_hook_Label_StringProtocol");
-extern void zv_hook_Button_StringProtocol(void)            __asm__("zv_hook_Button_StringProtocol");
-extern void zv_hook_ButtonRole_StringProtocol(void)        __asm__("zv_hook_ButtonRole_StringProtocol");
-extern void zv_hook_Section_StringProtocol(void)           __asm__("zv_hook_Section_StringProtocol");
+extern void zv_hook_Text_StringProtocol(void);
+extern void zv_hook_LSK_appendInterpolation_String(void);
+extern void zv_hook_Label_StringProtocol(void);
+extern void zv_hook_Button_StringProtocol(void);
+extern void zv_hook_ButtonRole_StringProtocol(void);
+extern void zv_hook_Section_StringProtocol(void);
 
 typedef struct {
     const char *symbol;

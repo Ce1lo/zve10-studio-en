@@ -48,17 +48,18 @@ xcrun --sdk iphoneos swiftc \
 echo "=== Verification ==="
 file "$OUT_PATH"
 otool -L "$OUT_PATH"
+nm -gU "$OUT_PATH" | grep -E "zv_hook|zv_install" || true
 
-# Verify all expected hook entrypoints are exported (without undefined or non-system deps)
+# Verify all expected hook entrypoints are exported (exact Darwin leading-underscore symbols)
 for sym in \
-    zv_hook_Text_StringProtocol \
-    zv_hook_LSK_appendInterpolation_String \
-    zv_hook_Label_StringProtocol \
-    zv_hook_Button_StringProtocol \
-    zv_hook_ButtonRole_StringProtocol \
-    zv_hook_Section_StringProtocol \
+    _zv_hook_Text_StringProtocol \
+    _zv_hook_LSK_appendInterpolation_String \
+    _zv_hook_Label_StringProtocol \
+    _zv_hook_Button_StringProtocol \
+    _zv_hook_ButtonRole_StringProtocol \
+    _zv_hook_Section_StringProtocol \
     _zv_install_objc_hooks; do
-    if ! nm -gU "$OUT_PATH" | grep -q "$sym"; then
+    if ! nm -gU "$OUT_PATH" | grep -q " ${sym}$"; then
         echo "ERROR: Missing expected exported symbol: $sym" >&2
         exit 1
     fi
