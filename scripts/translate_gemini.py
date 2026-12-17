@@ -134,7 +134,7 @@ def main():
     ap = argparse.ArgumentParser(description="Incrementally translate new strings with Gemini API")
     ap.add_argument("--extracted", type=Path, required=True, help="JSON output from extract_strings.py")
     ap.add_argument("--dict", type=Path, required=True, help="Persistent translations/en.json path")
-    ap.add_argument("--model", default=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"))
+    ap.add_argument("--model", default=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite"))
     ap.add_argument("--batch-size", type=int, default=80)
     ap.add_argument("--sleep", type=float, default=2.0, help="Delay between batches (seconds) for free-tier RPM")
     args = ap.parse_args()
