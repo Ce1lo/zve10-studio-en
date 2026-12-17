@@ -1,0 +1,38 @@
+{
+  "name": "ZV Studio (EN)",
+  "identifier": "com.ce1lo.zvstudio.en.source",
+  "sourceURL": "https://raw.githubusercontent.com/Ce1lo/zve10-studio-en/refs/heads/main/apps.json",
+  "website": "https://github.com/Ce1lo/zve10-studio-en",
+  "description": "ZV Studio (English) — Automated English localization build of ifeelok/zve10-studio-releases for Sony ZV-E10.",
+  "iconURL": "https://raw.githubusercontent.com/Ce1lo/zve10-studio-en/refs/heads/main/icon.png",
+  "tintColor": "#FF9F0A",
+  "featuredApps": [
+    "com.ifeelok.zvstudio"
+  ],
+  "apps": [
+    {
+      "name": "ZV Studio (EN)",
+      "bundleIdentifier": "com.ifeelok.zvstudio",
+      "developerName": "ifeelok (EN by Ce1lo)",
+      "subtitle": "Sony ZV-E10 iOS Companion · English",
+      "localizedDescription": "Automated English localization of ZV Studio (Sony ZV-E10 iOS companion).\n\nFeatures:\n• Direct camera Wi-Fi transfer (192.168.122.1) with photo timeline & batch import\n• Photo Library & Film LUT editor with strength slider and press-and-hold original preview\n• Import custom 3D LUTs (.cube) via Share Sheet / URL / JSON manifest\n• Remote shutter & live camera parameter controls\n\nUnsigned IPA designed for LiveContainer / SideStore (iOS 26/27).",
+      "iconURL": "https://raw.githubusercontent.com/Ce1lo/zve10-studio-en/refs/heads/main/icon.png",
+      "tintColor": "#FF9F0A",
+      "screenshotURLs": [],
+      "version": "0.1.41",
+      "versionDate": "2026-12-13",
+      "versionDescription": "ZV Studio 0.1.41 (English build synced from upstream v0.1.41)",
+      "downloadURL": "https://github.com/Ce1lo/zve10-studio-en/releases/latest/download/ZVStudio-EN-unsigned.ipa",
+      "size": 9295497,
+      "versions": [
+        {
+          "version": "0.1.41",
+          "date": "2026-12-13",
+          "downloadURL": "https://github.com/Ce1lo/zve10-studio-en/releases/download/v0.1.41/ZVStudio-EN-unsigned.ipa",
+          "size": 9295497,
+          "localizedDescription": "ZV Studio 0.1.41 (English build synced from upstream v0.1.41)"
+        }
+      ]
+    }
+  ]
+}
